@@ -1,0 +1,35 @@
+# cdp-fleet-manager systemd unit template.
+# scripts/install.sh fills the __PLACEHOLDERS__ and writes /etc/systemd/system/cdp-fleet-manager.service.
+#
+# The manager runs as an ordinary user: Chrome refuses to start as root without --no-sandbox,
+# and the per-shop profiles must stay owned by that user.
+
+[Unit]
+Description=CDP Fleet Manager (one persistent Chrome per shop)
+After=network.target
+# Never give up on restarting the manager, even after several quick failures.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=__SERVICE_USER__
+Group=__SERVICE_GROUP__
+WorkingDirectory=__INSTALL_DIR__
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=CDP_FLEET_CONFIG=__CONFIG_FILE__
+# WSLg display for the Chrome windows (captured from the installing user's session).
+Environment=DISPLAY=__DISPLAY__
+Environment=WAYLAND_DISPLAY=__WAYLAND_DISPLAY__
+Environment=XDG_RUNTIME_DIR=__XDG_RUNTIME_DIR__
+ExecStart=__INSTALL_DIR__/.venv/bin/python -m cdp_fleet serve --config __CONFIG_FILE__
+Restart=always
+RestartSec=3
+# On `systemctl stop/restart` the manager closes every Chrome gracefully (Browser.close,
+# so cookies are flushed) before systemd escalates. Give it room for all instances.
+TimeoutStopSec=120
+KillMode=control-group
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

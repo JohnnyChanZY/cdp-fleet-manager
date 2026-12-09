@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.coverage
+htmlcov/
+
+# local configuration may contain the Feishu webhook / API token
+config.yaml
+config.local.yaml
+.env
+
+*.log
+.idea/
+.vscode/

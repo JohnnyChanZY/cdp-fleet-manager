@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cdp-fleet-manager"
+dynamic = ["version"]
+description = "One persistent Chrome instance per shop: supervisor, status panel, login-state watchdog and REST API over CDP"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "httpx>=0.26",
+    "websockets>=13",
+    "pydantic>=2.5",
+    "PyYAML>=6.0",
+]
+
+[project.scripts]
+cdp-fleet = "cdp_fleet.cli:main"
+
+[tool.setuptools]
+packages = ["cdp_fleet"]
+
+[tool.setuptools.dynamic]
+version = { attr = "cdp_fleet.__version__" }
+
+[tool.setuptools.package-data]
+cdp_fleet = ["static/*.html", "static/*.css", "static/*.js"]

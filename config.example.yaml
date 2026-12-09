@@ -1,0 +1,123 @@
+# CDP Fleet Manager 配置
+#
+# 安装后的位置：/etc/cdp-fleet-manager/config.yaml（install.sh 不会覆盖已存在的配置）
+# 修改后执行：sudo systemctl restart cdp-fleet-manager
+# 部署自检：  cdp-fleet check
+#
+# 注意：店号是字符串，带前导零的必须加引号（"05"、"06"）。
+
+server:
+  host: 127.0.0.1          # 面板与 API 的监听地址。要从局域网访问就改 0.0.0.0，并务必设置 auth_token
+  port: 8787
+  auth_token: ""           # 可选。设置后 /api/* 必须带请求头 X-Api-Token（也可用环境变量 CDP_FLEET_AUTH_TOKEN）
+
+chrome:
+  path: /home/pc/tools/chrome-cft/chrome-linux64/chrome
+  # 必选启动参数已内置：--remote-debugging-port / --user-data-dir / --no-first-run / --no-proxy-server / --disable-gpu
+  # 下面是追加到每个实例的公共参数
+  extra_args: []
+  # 传给 Chrome 进程的环境变量。WSLg 的显示变量由 install.sh 写进 systemd 单元，这里一般不用填。
+  env: {}
+  start_timeout: 30        # 启动后等待 DevTools 端口就绪的秒数
+  stop_timeout: 20         # 优雅退出的最长时间，超过后升级为 SIGKILL
+  clean_stale_singleton: true   # 清理被强杀的实例留下的 SingletonLock
+
+paths:
+  profile_root: /home/pc/cdp-profiles            # 每店 profile：<profile_root>/jd{店号}
+  lock_dir: /home/pc/.openclaw/workspace/tmp     # 每店锁文件：<lock_dir>/cdp-jd{店号}.lock
+  log_dir: /var/log/cdp-fleet-manager             # 每店 Chrome 日志：<log_dir>/jd{店号}.log
+  state_dir: /var/lib/cdp-fleet-manager           # 告警历史等运行时状态
+
+# 端口规划：41→9241、31→9231、16→9216、05→9205、06→9206、104→9204
+# mode: persistent 常驻（服务启动即拉起，崩溃自动重启）；ondemand 按需（调用 API 才启动，空闲 idle_ttl 秒后自动停止）
+instances:
+  - store: "41"
+    port: 9241
+    mode: persistent
+    # label: 主店
+    # expected_shop_name: 某某专营店      # 填了之后，登录成别的店铺会告警 wrong_account
+  - store: "31"
+    port: 9231
+    mode: persistent
+  - store: "16"
+    port: 9216
+    mode: persistent
+  - store: "05"
+    port: 9205
+    mode: persistent
+  - store: "06"
+    port: 9206
+    mode: persistent
+  - store: "104"
+    port: 9204
+    mode: ondemand
+
+supervisor:
+  tick_interval: 1.0                          # 巡视间隔（秒）：崩溃检测、重拉、按需实例空闲回收
+  restart_backoff: [0, 0, 5, 10, 20, 30, 60]  # 第 n 次失败后等待的秒数，最后一个值一直沿用
+  crash_loop_threshold: 5                     # 在 crash_loop_window 秒内失败这么多次 = 反复崩溃，发告警
+  crash_loop_window: 600
+  shutdown_stop_instances: true               # 管理服务停止时，把实例也一并停掉
+  cdp_dead_after: 90                          # 进程活着但 DevTools 端口连续这么久不应答，视为卡死并重启
+
+ondemand:
+  idle_ttl: 1800        # 按需实例无活动多久后停止（秒）
+  active_window: 600    # 最近多少秒内有活动算“活跃”（API 调用、采集脚本的 CDP 连接、别人持有锁）
+
+memory_guard:
+  enabled: true
+  high_pct: 80          # WSL 内存占用 ≥ 80%：停掉不活跃的实例（按需优先，其次常驻；profile 保留不删）
+  resume_pct: 70        # 回落到 ≤ 70%：把被守护停掉的常驻实例重新拉起
+  check_interval: 5
+  include_persistent: true   # false = 只停按需实例
+
+metrics:
+  interval: 5           # 刷新页签数 / 内存 / 探活的间隔（秒）
+
+lock:
+  # honor   ：不占锁，只观测是否有别的进程持有（默认；对现有采集脚本零影响）
+  # flock   ：实例运行期间持有排他 flock，并在文件里写入 PID
+  # pidfile ：启动时独占创建文件并写入 PID，停止时删除
+  # 请对照现有采集脚本实际使用的锁语义选择；不确定就保持 honor。
+  mode: honor
+  conflict: fail        # flock/pidfile 模式下，锁已被别人持有时：fail 拒绝启动 / ignore 照常启动
+
+login_probe:
+  enabled: true
+  interval: 300                     # 每 5 分钟巡检一次登录态
+  url: https://jdsz.jd.com/         # 实例里没有商智页面时，在后台标签页打开这个地址来读店铺名
+  url_prefixes: ["https://jdsz.jd.com/"]
+  # 页头店铺名选择器，按顺序取第一个有文本的。页面结构不同时用 `cdp-fleet calibrate <店号>` 找到后填在这里。
+  shop_name_selectors:
+    - "[class*='shopName']"
+    - "[class*='shop-name']"
+    - "[class*='shop_name']"
+    - "[class*='storeName']"
+    - "[class*='store-name']"
+    - "[class*='venderName']"
+    - "[class*='vender-name']"
+    - ".shop-name"
+    - ".header-shop"
+  shop_name_regex: ""               # 可选：对页头文本应用的正则，第一个捕获组作为店铺名
+  login_url_patterns: ["passport.jd.com", "login.jd.com", "passport.shop.jd.com", "/login", "signin"]
+  login_page_selectors: ["#loginname", "input[name='loginName']", ".login-box", "#formlogin", "iframe[src*='passport.jd.com']"]
+  open_tab_if_missing: true
+  close_probe_tab: true
+  page_load_timeout: 20
+  unknown_alert_after: 3            # 连续多少次识别不出登录态后告警
+  stagger_seconds: 15               # 相邻两个实例巡检的间隔（秒）
+
+alerts:
+  cooldown_minutes: 30              # 同一店铺同一类告警的最小间隔
+  notify_recovered: true            # 登录态恢复时发一条恢复通知
+  alert_on_crash_loop: true
+  alert_on_start_failed: true
+  alert_on_guard: true
+  at_open_ids: []                   # 要 @ 的人的 open_id，例如 ["ou_xxxxxxxx"]
+  feishu:
+    # 群自定义机器人 webhook。建议用环境变量 CDP_FLEET_FEISHU_WEBHOOK_URL 提供，不写进文件。
+    webhook_url: ""
+    webhook_secret: ""              # 可选签名密钥（环境变量 CDP_FLEET_FEISHU_WEBHOOK_SECRET）
+    timeout: 10
+  command: ""                       # 可选：额外把告警文本通过 stdin 交给这个命令
+  log_only: false                   # true = 只记录不外发（调试用）
