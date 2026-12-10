@@ -85,7 +85,7 @@ lock:
 login_probe:
   enabled: true
   interval: 300                     # 每 5 分钟巡检一次登录态
-  url: https://jdsz.jd.com/         # 实例里没有商智页面时，在后台标签页打开这个地址来读店铺名
+  url: https://jdsz.jd.com/szweb/view/index/home.html         # 实例里没有商智页面时，在后台标签页打开这个地址来读店铺名
   url_prefixes: ["https://jdsz.jd.com/"]
   # 页头店铺名选择器，按顺序取第一个有文本的。页面结构不同时用 `cdp-fleet calibrate <店号>` 找到后填在这里。
   shop_name_selectors:

@@ -16,6 +16,7 @@ real I/O lives in :class:`PageGateway` / :class:`LoginProber`, and
 from __future__ import annotations
 
 import asyncio
+import re
 import json
 import time
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ __all__ = [
 ]
 
 _POLL_INTERVAL = 0.5  # seconds between page-load polls
+_ACCOUNT_CHIP = re.compile(r"^kf\w+-q\w+$")  # pre-hydration chip: sub-account id, not a shop name
 _TARGET_WS_RETRY = 5.0  # seconds to wait for a freshly created tab to show up in /json/list
 _TARGET_WS_INTERVAL = 0.2  # seconds between target-websocket retries
 _LOADED_STATES = ("interactive", "complete")
@@ -406,13 +408,23 @@ class LoginProber:
                 candidate = None  # transient: the target may be mid-navigation
             if candidate is not None:
                 page = candidate
-                # 2026-12-10 fix: a freshly created tab sits on about:blank with
-                # readyState=complete, which passed the old check, so the probe read a
-                # blank document and every store showed "no shop-name selector matched".
-                # Treat about:blank / empty href as "navigation not finished" and keep
-                # polling until the real page URL shows up (or the deadline passes).
+                # 2026-12-10 fix #1: about:blank (readyState=complete) used to pass as
+                # loaded, so the probe read a blank document ("no shop-name selector
+                # matched"). Treat it as "navigation not finished".
+                # 2026-12-10 fix #2: a logged-in jdsz.jd.com/ root page is only a
+                # redirect hop: readyState hits complete mid-redirect and the shop
+                # header is not rendered yet (cold profile after instance restart is
+                # slow), which produced false unknown / wrong_account(account chip).
+                # So keep polling until the page actually settles -- a shop name or a
+                # login form is present -- then return; deadline returns the last read.
                 href = (page.href or "").strip()
-                if (page.ready_state or "") in _LOADED_STATES and href and not href.startswith("about:"):
+                ready = (page.ready_state or "") in _LOADED_STATES and href and not href.startswith("about:")
+                shop = (page.shop_name or "").strip()
+                # 2026-12-10 fix #3: the szweb SPA renders a pre-hydration layer whose
+                # shop-name-classed chip shows the sub-account id (kfNN-q06); only the
+                # hydrated header carries the real shop name. Keep polling past the chip.
+                settled = (bool(shop) and not _ACCOUNT_CHIP.match(shop)) or bool(page.login_form_found)
+                if ready and settled:
                     return page
             await asyncio.sleep(_POLL_INTERVAL)
         return page
