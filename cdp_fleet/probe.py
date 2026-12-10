@@ -406,7 +406,13 @@ class LoginProber:
                 candidate = None  # transient: the target may be mid-navigation
             if candidate is not None:
                 page = candidate
-                if (page.ready_state or "") in _LOADED_STATES:
+                # 2026-12-10 fix: a freshly created tab sits on about:blank with
+                # readyState=complete, which passed the old check, so the probe read a
+                # blank document and every store showed "no shop-name selector matched".
+                # Treat about:blank / empty href as "navigation not finished" and keep
+                # polling until the real page URL shows up (or the deadline passes).
+                href = (page.href or "").strip()
+                if (page.ready_state or "") in _LOADED_STATES and href and not href.startswith("about:"):
                     return page
             await asyncio.sleep(_POLL_INTERVAL)
         return page
