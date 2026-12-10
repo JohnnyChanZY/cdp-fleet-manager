@@ -117,7 +117,7 @@ class TestBuildCommand(unittest.TestCase):
                 "--hide-crash-restore-bubble",
                 "--disable-dev-shm-usage",
                 "--kiosk",
-                "about:blank",
+                self.config.login_probe.url,
             ],
         )
 
@@ -139,7 +139,7 @@ class TestBuildCommand(unittest.TestCase):
             extra_args=["--x=1"],
         )
         cmd = ChromeRunner(self.config).build_command(spec)
-        self.assertEqual(cmd[-3:], ["--x=1", "--headless=new", "about:blank"])
+        self.assertEqual(cmd[-3:], ["--x=1", "--headless=new", self.config.login_probe.url])
 
     def test_log_path(self) -> None:
         runner = ChromeRunner(self.config)

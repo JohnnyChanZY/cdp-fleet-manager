@@ -183,7 +183,7 @@ class LoginProbeConfig(BaseModel):
     # Seconds between login-state inspections of each instance.
     interval: int = 300
     # Page opened (in a background tab) when the instance has no matching page open.
-    url: str = "https://jdsz.jd.com/"
+    url: str = "https://jdsz.jd.com/szweb/view/index/home.html"
     # Pages whose URL starts with one of these are used for the probe as-is.
     url_prefixes: list[str] = Field(default_factory=lambda: ["https://jdsz.jd.com/"])
     # First selector that yields non-empty text is taken as the shop name.

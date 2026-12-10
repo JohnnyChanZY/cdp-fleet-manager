@@ -77,6 +77,13 @@ class ChromeRunner:
     def build_command(self, spec: InstanceSpec) -> list[str]:
         """The exact Chrome command line: binary, five mandatory flags (in
         order), config defaults, per-instance extras, optional headless, URL."""
+        # 2026-12-10: start each instance on its own merchant home (login_probe.url)
+        # instead of about:blank -- the window shows the store page after (re)starts,
+        # and the login probe reuses this tab (url_prefixes match) instead of
+        # churning background tabs.
+        startup = str(getattr(self._config.login_probe, "url", "") or "")
+        if not startup.startswith(("http://", "https://")):
+            startup = "about:blank"
         return [
             spec.chrome_path,
             f"--remote-debugging-port={spec.port}",
@@ -87,7 +94,7 @@ class ChromeRunner:
             *self._config.chrome.default_args,
             *spec.extra_args,
             *(["--headless=new"] if spec.headless else []),
-            "about:blank",
+            startup,
         ]
 
     def log_path(self, spec: InstanceSpec) -> Path:
