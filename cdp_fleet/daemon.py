@@ -28,6 +28,7 @@ from .models import (
     SystemStats,
 )
 from .probe import PageGateway
+from .models import InstanceState
 from .probe import LoginProber, normalize_name
 from .supervisor import InstanceManager
 
@@ -195,48 +196,46 @@ class Daemon:
         """2026-12-11 页签清道夫：同 URL 去重（留 1）、about:blank 只留 1、总页签上限 6。
 
         防任何来源的页签爆炸（探针自建泄漏 / 崩溃会话恢复 / 采集脚本在
-        /json/list 偶发空回包时重复开页）。关闭走 CDP Target.closeTarget，
-        失败仅记 debug 不抛——清道夫自身绝不引发守护重启。
+        /json/list 偶发空回包时重复开页）。全身异常兜底——清道夫绝不杀守护进程
+        （2026-12-11 实锢：state() 笔误曾引发服务重启循环）。
         """
         closed: dict = {}
-        gw = getattr(self, "_janitor_gw", None) or PageGateway()
-        self._janitor_gw = gw
-        for spec in self.manager.specs:
-            try:
-                state = self.manager.state(spec.store)
-            except Exception:
-                continue
-            if str(state) != "InstanceState.RUNNING" and "RUNNING" not in str(state):
-                continue
-            try:
-                targets = await gw.page_targets(spec.port)
-            except Exception:
-                continue
-            pages = [t for t in targets if t.get("type") == "page"]
-            seen: dict = {}
-            kill: list = []
-            for t in pages:
-                url = str(t.get("url") or "")
-                key = url if url else "about:blank"
-                if key == "about:blank":
-                    key = "__blank__"
-                seen[key] = seen.get(key, 0) + 1
-                if seen[key] > 1:
-                    kill.append(t)
-            if len(pages) - len(kill) > 6:
-                for t in pages[6:]:
-                    if t not in kill:
-                        kill.append(t)
-            n = 0
-            for t in kill:
+        try:
+            gw = getattr(self, "_janitor_gw", None) or PageGateway()
+            self._janitor_gw = gw
+            for spec in self.manager.specs:
                 try:
-                    await gw.close_tab(spec.port, str(t.get("id")))
-                    n += 1
+                    st = self.manager.status(spec.store)
+                    if st.state != InstanceState.RUNNING:
+                        continue
+                    targets = await gw.page_targets(spec.port)
                 except Exception:
-                    pass
-            if n:
-                closed[spec.store] = n
-                log.info("tab-janitor closed %d duplicate tab(s) on jd%s", n, spec.store)
+                    continue
+                pages = [t for t in targets if t.get("type") == "page"]
+                seen: dict = {}
+                kill: list = []
+                for t in pages:
+                    url = str(t.get("url") or "")
+                    key = url if url else "__blank__"
+                    seen[key] = seen.get(key, 0) + 1
+                    if seen[key] > 1:
+                        kill.append(t)
+                if len(pages) - len(kill) > 6:
+                    for t in pages[6:]:
+                        if t not in kill:
+                            kill.append(t)
+                n = 0
+                for t in kill:
+                    try:
+                        await gw.close_tab(spec.port, str(t.get("id")))
+                        n += 1
+                    except Exception:
+                        pass
+                if n:
+                    closed[spec.store] = n
+                    log.info("tab-janitor closed %d duplicate tab(s) on jd%s", n, spec.store)
+        except Exception as exc:
+            log.warning("tab-janitor pass skipped: %s", exc)
         return closed
 
     async def probe_store(self, spec: InstanceSpec) -> ProbeResult:
