@@ -101,7 +101,7 @@ login_probe:
   shop_name_regex: ""               # 可选：对页头文本应用的正则，第一个捕获组作为店铺名
   login_url_patterns: ["passport.jd.com", "login.jd.com", "passport.shop.jd.com", "/login", "signin"]
   login_page_selectors: ["#loginname", "input[name='loginName']", ".login-box", "#formlogin", "iframe[src*='passport.jd.com']"]
-  open_tab_if_missing: true
+  open_tab_if_missing: false  # 2026-12-11: /json/list 偶发空回包会让探针循环自建页签且关闭失败被静默吞——实例启动页已保证商智页签常在，探针只读不建
   close_probe_tab: true
   page_load_timeout: 20
   unknown_alert_after: 3            # 连续多少次识别不出登录态后告警
