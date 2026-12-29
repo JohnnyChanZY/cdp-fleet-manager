@@ -429,6 +429,10 @@ class InstanceManager:
             expected_shop_name=inst.spec.expected_shop_name,
             checked_at=self._clock(),
         )
+        # The last poll's figures belong to a dead process: refresh_metrics
+        # skips non-running instances, so leaving them here freezes stale
+        # memory/tab/pid counts in the API and web UI forever.
+        inst.stats = None
 
     async def _teardown_handle(self, inst: _Inst, handle: ProcessHandle) -> None:
         """Terminate the process tree and sweep leftovers; never raises."""

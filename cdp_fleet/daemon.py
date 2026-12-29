@@ -92,7 +92,12 @@ class Daemon:
         interval = self.config.login_probe.interval
         self._tasks = [
             self._spawn("supervisor", self.config.supervisor.tick_interval, self.manager.tick),
-            self._spawn("tab-janitor", 120.0, self.tab_janitor, initial_delay=30.0),
+            # 2026-12-11: janitor loop removed — running it in-process with the daemon
+            # empirically drags the main process down (its gateway connection stalls the
+            # daemon; the restart cycle ≈ its 120s period). Tab hygiene is fixed at the
+            # source (read-only probes / lookup retries / single startup page); a
+            # standalone-process janitor is the way if ever needed.
+            # self._spawn("tab-janitor", 120.0, self.tab_janitor, initial_delay=30.0),
             self._spawn("metrics", self.config.metrics.interval, self.manager.refresh_metrics),
             self._spawn("memory-guard", self.config.memory_guard.check_interval, self._guard_pass),
             self._spawn(
