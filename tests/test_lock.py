@@ -18,7 +18,7 @@ HAS_FCNTL = importlib.util.find_spec("fcntl") is not None
 
 
 def make_spec(lock_file: Path) -> InstanceSpec:
-    return InstanceSpec(store="41", port=9241, profile_dir=lock_file.parent / "profile", lock_file=lock_file)
+    return InstanceSpec(store="shop01", port=9241, profile_dir=lock_file.parent / "profile", lock_file=lock_file)
 
 
 def fake_proc_with_live_pid(tmp: Path, pid: int) -> str:

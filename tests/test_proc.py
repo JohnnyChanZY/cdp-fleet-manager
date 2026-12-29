@@ -59,8 +59,8 @@ class TestProcWalkers(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
-        write_fake_pid(self.root, 10, ["chrome", "--user-data-dir=/p/jd41", "--remote-debugging-port=9241"], ppid=1, start=100)
-        write_fake_pid(self.root, 11, ["chrome", "--user-data-dir=/p/jd41", "--type=renderer"], ppid=10, start=101)
+        write_fake_pid(self.root, 10, ["chrome", "--user-data-dir=/p/shop01", "--remote-debugging-port=9241"], ppid=1, start=100)
+        write_fake_pid(self.root, 11, ["chrome", "--user-data-dir=/p/shop01", "--type=renderer"], ppid=10, start=101)
         write_fake_pid(self.root, 12, ["chrome", "--user-data-dir=/p/jd86"], ppid=1, start=102)
         write_fake_pid(self.root, 13, ["bash", "-l"], ppid=1, start=103, state="Z")
         (self.root / "notapid").mkdir(exist_ok=True)
@@ -71,7 +71,7 @@ class TestProcWalkers(unittest.TestCase):
     def test_read_cmdline(self) -> None:
         self.assertEqual(
             proc.read_cmdline(10, str(self.root)),
-            ["chrome", "--user-data-dir=/p/jd41", "--remote-debugging-port=9241"],
+            ["chrome", "--user-data-dir=/p/shop01", "--remote-debugging-port=9241"],
         )
 
     def test_read_cmdline_missing(self) -> None:
@@ -82,7 +82,7 @@ class TestProcWalkers(unittest.TestCase):
         self.assertEqual(sorted(e.pid for e in entries), [10, 11, 12, 13])
 
     def test_find_by_marker_exact(self) -> None:
-        marker = "--user-data-dir=/p/jd41"
+        marker = "--user-data-dir=/p/shop01"
         pids = [e.pid for e in proc.find_by_marker(marker, str(self.root))]
         self.assertEqual(sorted(pids), [10, 11])
         self.assertEqual([e.pid for e in proc.find_by_marker("--user-data-dir=/p/jd999", str(self.root))], [])

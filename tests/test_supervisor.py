@@ -166,7 +166,7 @@ def make_config(tmp: Path, *, backoff=None, **supervisor_over) -> AppConfig:
             state_dir=str(tmp / "state"),
         ),
         instances=[
-            InstanceConfig(store="41", port=9241, mode=InstanceMode.PERSISTENT),
+            InstanceConfig(store="shop01", port=9241, mode=InstanceMode.PERSISTENT),
             InstanceConfig(store="86", port=9286, mode=InstanceMode.ONDEMAND, idle_ttl=60),
         ],
         supervisor=supervisor,
@@ -206,7 +206,7 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
     # 1 -------------------------------------------------------------------
     async def test_start_running_status_and_activity(self) -> None:
         manager = self.make_manager()
-        status = await manager.start("41")
+        status = await manager.start("shop01")
         self.assertEqual(status.state, InstanceState.RUNNING)
         self.assertEqual(status.port, 9241)
         self.assertGreater(status.pid, 100)
@@ -218,16 +218,16 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
         self.assertIn("start", self.sink.kinds())
         # after the active window the instance counts as inactive
         self.clock.advance(101)
-        self.assertFalse(manager.status("41").active)
+        self.assertFalse(manager.status("shop01").active)
 
     # 2 -------------------------------------------------------------------
     async def test_crash_restarted_in_same_tick(self) -> None:
         manager = self.make_manager()
-        status = await manager.start("41")
+        status = await manager.start("shop01")
         old_pid = status.pid
         self.fake.kill_pid(old_pid)
         await manager.tick()
-        new_status = manager.status("41")
+        new_status = manager.status("shop01")
         self.assertEqual(new_status.state, InstanceState.RUNNING)
         self.assertEqual(new_status.restarts, 1)
         self.assertNotEqual(new_status.pid, old_pid)
@@ -240,7 +240,7 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
     async def test_backoff_crash_loop_and_retry(self) -> None:
         manager = self.make_manager(backoff=[10.0, 20.0, 30.0])
         self.fake.ready_error = "DevTools never came up"
-        status = await manager.start("41")
+        status = await manager.start("shop01")
         self.assertEqual(status.state, InstanceState.ERROR)
         await drain()
         self.assertIn("restart_failed", self.sink.kinds())
@@ -249,14 +249,14 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
         # no retry before next_retry_at (+10s)
         self.clock.advance(5)
         await manager.tick()
-        self.assertEqual(manager.status("41").state, InstanceState.ERROR)
+        self.assertEqual(manager.status("shop01").state, InstanceState.ERROR)
         self.assertEqual(len(self.fake.launched), launches)
 
         # after the deadline the tick retries (n=2 -> +20s)
         self.clock.advance(6)
         await manager.tick()
         self.assertEqual(len(self.fake.launched), launches + 1)
-        self.assertEqual(manager.status("41").state, InstanceState.ERROR)
+        self.assertEqual(manager.status("shop01").state, InstanceState.ERROR)
 
         # n=3 -> +30s, n=4 -> +30s (last backoff value repeats)
         self.clock.advance(21)
@@ -291,16 +291,16 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
     # 4 -------------------------------------------------------------------
     async def test_stop_restart_roundtrip(self) -> None:
         manager = self.make_manager()
-        await manager.start("41")
+        await manager.start("shop01")
         await manager.stop("41")
-        status = manager.status("41")
+        status = manager.status("shop01")
         self.assertEqual(status.state, InstanceState.STOPPED)
         self.assertEqual(status.stopped_by, "user")
         self.assertFalse(status.desired_up)
         self.assertEqual(status.login_state.status, LoginStatus.OFFLINE)
         await drain()
         self.assertIn("stop", self.sink.kinds())
-        restarted = await manager.restart("41")
+        restarted = await manager.restart("shop01")
         self.assertEqual(restarted.state, InstanceState.RUNNING)
         self.assertIsNone(restarted.stopped_by)
         self.assertEqual(restarted.restarts, 0)
@@ -314,17 +314,17 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
 
         start_task = asyncio.ensure_future(manager.start("41", wait=False))
         await asyncio.wait_for(self.fake.ready_entered.wait(), timeout=5)
-        self.assertEqual(manager.status("41").state, InstanceState.STARTING)
+        self.assertEqual(manager.status("shop01").state, InstanceState.STARTING)
 
         stop_task = asyncio.ensure_future(manager.stop("41"))
         await asyncio.sleep(0)
         await asyncio.sleep(0)
-        self.assertFalse(manager.status("41").desired_up)  # stop sets desired_up first
+        self.assertFalse(manager.status("shop01").desired_up)  # stop sets desired_up first
 
         self.fake.ready_gate.set()  # let the start finish
         await asyncio.wait_for(stop_task, timeout=5)
         await start_task
-        status = manager.status("41")
+        status = manager.status("shop01")
         self.assertEqual(status.state, InstanceState.STOPPED)
         self.assertEqual(status.stopped_by, "user")
         # the just-launched chrome was terminated -> no zombie
@@ -338,13 +338,13 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
     async def test_ondemand_idle_stop(self) -> None:
         manager = self.make_manager()
         await manager.start("86")
-        await manager.start("41")
+        await manager.start("shop01")
         self.clock.advance(61)
         await manager.tick()
         self.assertEqual(manager.status("86").state, InstanceState.STOPPED)
         self.assertEqual(manager.status("86").stopped_by, "idle")
         self.assertFalse(manager.status("86").desired_up)
-        self.assertEqual(manager.status("41").state, InstanceState.RUNNING)  # persistent unaffected
+        self.assertEqual(manager.status("shop01").state, InstanceState.RUNNING)  # persistent unaffected
         await drain()
         self.assertIn("idle_stop", self.sink.kinds())
 
@@ -364,7 +364,7 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
     # 6 -------------------------------------------------------------------
     async def test_memory_guard_stop_and_resume(self) -> None:
         manager = self.make_manager()
-        await manager.start("41")
+        await manager.start("shop01")
         await manager.start("86")
         self.clock.advance(200)  # both inactive now (active_window = 100)
 
@@ -378,13 +378,13 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ondemand.stopped_by, "guard")
         self.assertTrue(ondemand.guard_hold)
         self.assertFalse(ondemand.desired_up)  # on-demand stays down
-        self.assertEqual(manager.status("41").state, InstanceState.RUNNING)
+        self.assertEqual(manager.status("shop01").state, InstanceState.RUNNING)
         await drain()
         self.assertIn("guard_stop", self.sink.kinds())
 
         # memory still high -> next pass stops the persistent instance
         await manager.memory_guard_pass()
-        persistent = manager.status("41")
+        persistent = manager.status("shop01")
         self.assertEqual(persistent.state, InstanceState.STOPPED)
         self.assertEqual(persistent.stopped_by, "guard")
         self.assertTrue(persistent.guard_hold)
@@ -393,14 +393,14 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
         # memory back below the resume level -> holds cleared
         manager.set_memory_simulation(65.0)
         await manager.memory_guard_pass()
-        self.assertFalse(manager.status("41").guard_hold)
+        self.assertFalse(manager.status("shop01").guard_hold)
         self.assertFalse(manager.status("86").guard_hold)
         await drain()
         self.assertIn("guard_resume", self.sink.kinds())
 
         # tick brings the persistent instance back; on-demand stays stopped
         await manager.tick()
-        self.assertEqual(manager.status("41").state, InstanceState.RUNNING)
+        self.assertEqual(manager.status("shop01").state, InstanceState.RUNNING)
         self.assertEqual(manager.status("86").state, InstanceState.STOPPED)
 
     # 7 -------------------------------------------------------------------
@@ -408,7 +408,7 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
         manager = self.make_manager()
         self.fake.existing["41"] = (ProcessHandle(pid=555, start_time=7, adopted=True), None)
         await manager.adopt_existing()
-        status = manager.status("41")
+        status = manager.status("shop01")
         self.assertEqual(status.state, InstanceState.RUNNING)
         self.assertTrue(status.adopted)
         self.assertTrue(status.desired_up)
@@ -429,12 +429,12 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
     # 8 -------------------------------------------------------------------
     async def test_refresh_metrics_and_cdp_dead_restart(self) -> None:
         manager = self.make_manager(cdp_dead_after=5)
-        await manager.start("41")
+        await manager.start("shop01")
 
         # external CDP clients count as activity
         self.fake.external_connections = 2
         await manager.refresh_metrics()
-        status = manager.status("41")
+        status = manager.status("shop01")
         self.assertTrue(status.active)
         self.assertEqual(status.process_count, 1)
         self.assertAlmostEqual(status.rss_mb, 12.0, places=6)
@@ -446,7 +446,7 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
         await manager.refresh_metrics()
         self.clock.advance(6)
         await manager.tick()
-        new_status = manager.status("41")
+        new_status = manager.status("shop01")
         self.assertEqual(new_status.state, InstanceState.RUNNING)
         self.assertEqual(new_status.restarts, 1)
         await drain()
@@ -480,13 +480,13 @@ class ManagerCase(unittest.IsolatedAsyncioTestCase):
     # 10 ------------------------------------------------------------------
     async def test_shutdown_stops_instances_and_rejects_start(self) -> None:
         manager = self.make_manager()
-        await manager.start("41")
+        await manager.start("shop01")
         await manager.shutdown()
-        status = manager.status("41")
+        status = manager.status("shop01")
         self.assertEqual(status.state, InstanceState.STOPPED)
         self.assertEqual(status.stopped_by, "system")
         with self.assertRaises(RuntimeError):
-            await manager.start("41")
+            await manager.start("shop01")
 
     # 11 ------------------------------------------------------------------
     async def test_start_all_scopes_and_status_dicts(self) -> None:

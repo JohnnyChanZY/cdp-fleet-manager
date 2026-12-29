@@ -72,7 +72,7 @@ class CliTestCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.config = Path(self.tmp.name) / "fleet-test.yaml"  # not "config.yaml": that name is auto-discovered
-        self.config.write_text('server:\n  port: 8787\ninstances:\n  - store: "41"\n    port: 9241\n', encoding="utf-8")
+        self.config.write_text('server:\n  port: 8787\ninstances:\n  - store: "shop01"\n    port: 9241\n', encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k not in ("CDP_FLEET_URL", "CDP_FLEET_TOKEN", "CDP_FLEET_CONFIG")}
         patcher = mock.patch.dict(os.environ, env, clear=True)
         patcher.start()
@@ -189,7 +189,7 @@ class RemoteCommands(CliTestCase):
         self.assertIn("已过期", out)
 
     def test_token_is_sent_when_configured(self):
-        self.config.write_text('server:\n  port: 8787\n  auth_token: "s3cret"\ninstances:\n  - store: "41"\n    port: 9241\n', encoding="utf-8")
+        self.config.write_text('server:\n  port: 8787\n  auth_token: "s3cret"\ninstances:\n  - store: "shop01"\n    port: 9241\n', encoding="utf-8")
         _, _, _, api = self.run_with({("GET", "/api/instances"): {"server_time": 1.0, "system": {}, "instances": []}}, "list")
         self.assertEqual(api.calls[-1][2], "s3cret")
 
